@@ -118,21 +118,4 @@ igual(D.iguais(new Uint8Array([1, 2, 3]), new Uint8Array([1, 2, 3])), true, "byt
 igual(D.iguais(new Uint8Array([1, 2, 3]), new Uint8Array([1, 2, 4])), false, "bytes diferentes");
 igual(D.idDoNome("6538763_1528902_label.pdf"), "1528902", "ID do nome");
 
-// ---------------------------------------------------------------- encomendas 24 horas (só aviso)
-// Texto real (pdf.js) da etiqueta 6518707_1489629: o produto da tabela diz "24 Horas"; a lista do fundo
-// ("Impress„o 24 H - …", com o ã mal codificado) é da encomenda toda e sozinha não conta.
-const etiqueta24 = [
-  "Data entrada:  2026-08-20  55  Impress„o 24 H - 10x15 DPII Lustre",
-  "45  Impress„o 24 H - 15x20 DPII Lustre",
-  "Item  Produtos  Acabamentos  Qtd",
-  "2870950  Impressão Fotográfica - Impressões 24 Horas - 10x15  55",
-  "Tipo de Papel:  DPII Lustre",
-].join("\n");
-igual(D.e24Horas(etiqueta24), true, "24 horas: produto da tabela");
-igual(D.lerEtiqueta(etiqueta24).papeis.map(p => p.texto), ["DPII Lustre"], "24 horas: o papel lê-se igual");
-igual(D.e24Horas("55  Impress„o 24 H - 10x15 DPII Lustre"), false, "24 horas: só a lista do fundo não conta");
-igual(D.e24Horas("2870950  Impressão Fotográfica - 10x15  55\nTipo de Papel:  DPII Lustre"), false, "etiqueta normal");
-igual(D.e24Horas("Rua 24 de Julho, 124 Horta\nx124 Horas.jpg"), false, "24 de Julho / x124 não contam");
-igual(D.e24Horas("Impressões 24horas - 10x15"), true, "24horas sem espaço");
-
 console.log(`OK: ${casos} casos`);

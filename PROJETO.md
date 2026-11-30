@@ -4,7 +4,7 @@ Agrupa os PDFs de etiquetas em batches até ao limite de quantidade.
 
 - **App:** https://nhmac.github.io/Proc-Batches/ (Chrome, Edge ou Brave; pode ser instalada como app)
 - **Repositório:** https://github.com/nhmac/Proc-Batches (código-fonte no `main`; o site é gerado e publicado pelo GitHub Actions)
-- **Versão atual:** web 1.4.4 (modo Duplicados; opção "Apagar" desligada; sem o popup das fotos 10x10; aviso das encomendas 24 horas)
+- **Versão atual:** web 1.4.4 (modo Duplicados; opção "Apagar" desligada; sem o popup das fotos 10x10; encomendas 24 horas num batch à parte)
 
 Os PDFs são lidos no browser e não são enviados para lado nenhum.
 
@@ -14,6 +14,17 @@ O **Agrupar** tem dois modos, escolhidos à mão antes de cada processo (abre se
   número da encomenda. A quantidade é o número na `AREA_NUMERO` da 1.ª página.
 - **Express** (limite 2300): um ou mais PDFs com várias folhas Express Profissional (botão
   "Escolher PDF…"). A quantidade de cada folha é a soma da coluna Qtd.
+
+**Encomendas 24 horas** (desde a 1.4.4, nos dois modos): vão num batch à parte (indicação do utilizador,
+2026-11-30). Uma encomenda com alguma folha / etiqueta 24 horas sai inteira dos batches normais e vai para
+o "BATCH 24 HORAS" (o mesmo limite; vem primeiro). Os batches normais numeram-se a partir de 1 sem elas e,
+quando uma encomenda 24 horas fica no meio do intervalo de um batch normal, o cartão avisa. Sinais
+(`e24Horas`, testes em `testes/batches24.js`), vistos em etiquetas reais:
+- Express: o produto da tabela diz "24 Horas" ("Impressão Fotográfica - Impressões 24 Horas - 10x15";
+  ex. 6518707_1489629). A lista da direita ("Impressão 24 H - …") é da encomenda toda e não conta.
+- Dreambooks: a categoria é "Fotos 24H" ("Ficheiros de Fotos 24H › 10 x 15 cm - Express"; ex. 3485545_2080082
+  e 3486376_2082705).
+Lê-se o texto das mesmas páginas que já eram lidas (página 1 das etiquetas; todas as folhas Express).
 
 O limite está fixo no standard de cada modo (`LIMITE_BLOQUEADO`). Se os PDFs não forem do modo
 escolhido, ou se misturarem Dreambooks e Fotoprix, o processo é bloqueado e a página mostra os
@@ -112,12 +123,6 @@ A versão Python não tem este modo.
 - **Fotos 10x10:** a 1.4.2 tinha um popup só de informação ("Fotos 10x10 encontradas" › Frontier ›
   Encomenda …). Foi retirado na 1.4.3, a pedido do utilizador: o código voltou ao da 1.4.1 (a análise
   volta a ler só uma etiqueta por grupo de repetidos, e cada etiqueta inteira).
-- **Encomendas 24 horas** (desde a 1.4.4, só aviso): vão num batch à parte. A análise lê o texto de todos os
-  PDFs (uma vez por conteúdo; antes só os repetidos), por isso demora mais. Conta só o produto da tabela do item
-  com "24 Horas" (ex.: "Impressão Fotográfica - Impressões 24 Horas - 10x15"; `e24Horas`); a lista do fundo
-  ("Impressão 24 H - …") é da encomenda toda e não conta, como no papel. Mostra um cartão com os PDFs, a pasta
-  de cada um e a pesquisa do Explorador pelo ID (`*1489629* OR …`, botão "Copiar pesquisa"). Não mexe neles.
-  Exemplo real: 6518707_1489629 (20/08/2026, DPII Lustre).
 - A pasta escolhe-se só para leitura; a autorização para alterar pede-se ao carregar em Limpar. Só funciona
   no Chrome/Edge com "Escolher pasta…" (ou ao arrastar a pasta). Sem isso, a análise faz-se mas o Limpar
   fica desligado. A pasta `_Duplicados` é ignorada nas análises seguintes.
