@@ -140,6 +140,9 @@
   .ocupacao .barra { flex: 1; }
   .ocupacao em { font-style: normal; font-weight: 600; font-size: 13px; width: 48px; text-align: right; color: var(--cor); font-variant-numeric: tabular-nums; }
   .intervalo { margin-top: 6px; color: var(--texto-sec); font-size: 13px; overflow-wrap: anywhere; }
+  .batch.h24 { border-color: var(--aviso); }
+  .batch.h24 .pill { background: transparent; color: var(--aviso); box-shadow: inset 0 0 0 1px var(--aviso); }
+  .nota-24h { margin-top: 6px; color: var(--aviso); font-size: 13px; overflow-wrap: anywhere; }
   .modos { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--sub); border-radius: 8px; }
   .modos button {
     min-height: 34px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; cursor: pointer;
@@ -407,7 +410,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-processar" type="button">Processar PDFs</button>
-      <div class="versao">Versão web 1.4.3</div>
+      <div class="versao">Versão web 1.4.4</div>
     </div>
     </div>
 
@@ -435,7 +438,7 @@
 
       <div class="rodape">
         <button class="btn-principal" id="btn-atualizar" type="button">Atualizar</button>
-        <div class="versao">Versão web 1.4.3 · F5 atualiza</div>
+        <div class="versao">Versão web 1.4.4 · F5 atualiza</div>
       </div>
     </div>
 
@@ -469,7 +472,7 @@
 
       <div class="rodape">
         <button class="btn-principal" id="btn-limpar-dup" type="button" disabled>Limpar duplicados</button>
-        <div class="versao">Versão web 1.4.3</div>
+        <div class="versao">Versão web 1.4.4</div>
       </div>
     </div>
   </aside>
@@ -673,6 +676,15 @@ const Logica = (() => {
     }).join(" ");
   }
 
+  // ------------------------------------------------ Serviço 24 horas
+  // Vão num batch à parte (indicação do utilizador, 2026-11-30). Sinais, vistos em etiquetas reais:
+  //  - Express: o produto da tabela diz "24 Horas" ("Impressão Fotográfica - Impressões 24 Horas - 10x15");
+  //    a lista da direita ("Impressão 24 H - …") é da encomenda toda e não conta, como no papel.
+  //  - Dreambooks: a categoria é "Fotos 24H" ("Ficheiros de Fotos 24H › 10 x 15 cm - Express").
+  const RE_24H = /\b24\s*Horas\b|\bFotos\s+24\s*H\b/i;
+  const textoDaPagina = conteudo => conteudo.items.map(it => it.str ?? "").join(" ");
+  const e24Horas = texto => RE_24H.test(String(texto));
+
   // ------------------------------------------------ Folhas Express Profissional
   // Uma página por folha: "Encomenda 6476322_1409550 - 2/3" no topo e a tabela Item | Produtos |
   // Acabamentos | Qtd. A quantidade da folha é a soma da coluna Qtd (pode ter vários artigos).
@@ -709,10 +721,12 @@ const Logica = (() => {
       const folhas = [];
       for (let n = 1; n <= pdf.numPages; n++) {
         const pg = await pdf.getPage(n);
-        const f = folhaProfissional(palavras(await pg.getTextContent(), pg.view));
+        const conteudo = await pg.getTextContent();
+        const f = folhaProfissional(palavras(conteudo, pg.view));
+        const h24 = e24Horas(textoDaPagina(conteudo));
         const ultima = folhas[folhas.length - 1];
-        if (f && !f.continuacao) folhas.push({ id: f.id, valor: f.valor, paginas: [n] });
-        else if (f && ultima && f.id === ultima.id) { ultima.paginas.push(n); ultima.valor += f.valor; } // continuação
+        if (f && !f.continuacao) folhas.push({ id: f.id, valor: f.valor, paginas: [n], h24 });
+        else if (f && ultima && f.id === ultima.id) { ultima.paginas.push(n); ultima.valor += f.valor; ultima.h24 ||= h24; } // continuação
         aoAvancar(n / pdf.numPages);
       }
       return folhas;
@@ -729,9 +743,10 @@ const Logica = (() => {
     try {
       pdf = await pdfjsLib.getDocument({ data: dados, isEvalSupported: false, disableFontFace: true, verbosity: 0 }).promise;
       const pagina = await pdf.getPage(1);
-      return lerEtiqueta(palavras(await pagina.getTextContent(), pagina.view));
+      const conteudo = await pagina.getTextContent();
+      return { ...lerEtiqueta(palavras(conteudo, pagina.view)), h24: e24Horas(textoDaPagina(conteudo)) };
     } catch (e) {
-      return { encontrado: false, valor: 0 };
+      return { encontrado: false, valor: 0, h24: false };
     } finally {
       if (pdf) pdf.destroy();
     }
@@ -750,6 +765,9 @@ const Logica = (() => {
   //    ficavam de fora sem aviso); e todos têm de ter o número da etiqueta (desde a 1.3.2: um PDF sem ele
   //    entrava no batch como 0 e o batch podia passar o limite sem se notar).
   // Com sucesso, .aviso traz o texto do aviso de fim de faixa (ou "").
+  // Encomendas 24 horas (desde a 1.4.4): uma encomenda com alguma folha / etiqueta 24 horas sai inteira dos
+  // batches normais e vai para batches à parte (com o mesmo limite), que vêm primeiro e levam .h24 = true.
+  // .ordens24 = números dessas encomendas (para avisar quando ficam no meio do intervalo de um batch normal).
   async function calcular(ficheiros, limite, progresso = () => {}, modo = "etiquetas") {
     const pdfs = ficheiros.filter(f => f.nome.toLowerCase().endsWith(".pdf"))
       .sort((a, b) => (a.nome < b.nome ? -1 : a.nome > b.nome ? 1 : 0));
@@ -796,6 +814,7 @@ const Logica = (() => {
 
     // Agrupar por prefixo (id_grupo)
     const grupos = new Map();
+    const ordens24 = new Set(); // encomendas 24 horas
     const semFolhas = [];   // Express: PDFs sem folhas Express
     const naoExpress = [];  // Express: folhas cuja encomenda não é Express
     const semNumero = [];   // Etiquetas: PDFs sem número na AREA_NUMERO
@@ -817,6 +836,7 @@ const Logica = (() => {
             continue;
           }
           juntar(inteiro(enc), [fl.id, fl.valor, { ficheiro: pdfs[i].nome }]);
+          if (fl.h24) ordens24.add(inteiro(enc));
         }
       } else {
         const id = inteiro(prefixo(pdfs[i].nome));
@@ -825,6 +845,7 @@ const Logica = (() => {
           lidos++;
           if (!et.encontrado) semNumero.push(pdfs[i].nome);
           juntar(id, [pdfs[i].nome, et.valor]);
+          if (et.h24) ordens24.add(id);
         }
       }
       progresso((i + 1) / pdfs.length);
@@ -851,27 +872,36 @@ const Logica = (() => {
     // Dentro de cada encomenda, por ordem de nome (como os ficheiros)
     for (const itens of grupos.values()) itens.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 
-    // Criar batches
-    const batches = [];
-    let atual = [], soma = 0;
-    for (const id of [...grupos.keys()].sort((a, b) => a - b)) {
-      const itens = grupos.get(id);
-      const totalG = itens.reduce((s, [, v]) => s + v, 0);
-      if (soma + totalG > limite && atual.length) {
-        batches.push(atual);
-        atual = [];
-        soma = 0;
+    // Criar batches (as encomendas 24 horas à parte, primeiro)
+    function criar(ids) {
+      const lista = [];
+      let atual = [], soma = 0;
+      for (const id of ids) {
+        const itens = grupos.get(id);
+        const totalG = itens.reduce((s, [, v]) => s + v, 0);
+        if (soma + totalG > limite && atual.length) {
+          lista.push(atual);
+          atual = [];
+          soma = 0;
+        }
+        atual.push(...itens);
+        soma += totalG;
       }
-      atual.push(...itens);
-      soma += totalG;
+      if (atual.length) lista.push(atual);
+      return lista;
     }
-    if (atual.length) batches.push(atual);
+    const ids = [...grupos.keys()].sort((a, b) => a - b);
+    const batches = [
+      ...criar(ids.filter(id => ordens24.has(id))).map(b => Object.assign(b, { h24: true })),
+      ...criar(ids.filter(id => !ordens24.has(id))),
+    ];
     batches.tipo = tipo;
+    batches.ordens24 = [...ordens24].sort((a, b) => a - b);
     batches.aviso = avisoFaixa(modo === "express" ? [...grupos.keys()] : comNumero.map(p => prefixo(p.nome)));
     return batches;
   }
 
-  return { calcular, extrairValor, lerFolhasExpress, folhaProfissional, tipoDaEncomenda, avisoFaixa, palavras, inteiro, inteiroDeFloat };
+  return { calcular, extrairValor, lerFolhasExpress, folhaProfissional, tipoDaEncomenda, avisoFaixa, palavras, inteiro, inteiroDeFloat, e24Horas };
 })();
 </script>
 
@@ -1122,7 +1152,9 @@ function criarProgresso(el, tituloBase = document.title) {
       mostrarResultado(batches, limite);
       const n = batches.length;
       barraProgresso.concluir(true);
-      estado(`Concluído: ${n} batch${plural(n, "", "es")}${batches.tipo ? " " + batches.tipo : ""} criado${plural(n, "", "s")}.`, "ok");
+      const n24 = batches.filter(b => b.h24).length;
+      estado(`Concluído: ${n} batch${plural(n, "", "es")}${batches.tipo ? " " + batches.tipo : ""} criado${plural(n, "", "s")}` +
+        (n24 ? ` (${n24} de 24 horas).` : "."), "ok");
     } catch (e) {
       barraProgresso.concluir(false);
       estado(`Erro: ${e.message || e}`, "erro");
@@ -1164,8 +1196,17 @@ function criarProgresso(el, tituloBase = document.title) {
         el("div", { className: "aviso-titulo", textContent: "Atenção: numeração perto do limite" }),
         el("p", { textContent: batches.aviso })));
     }
-    batches.forEach((b, i) => lista.append(cardBatch(i + 1, b, limite)));
+    // Batches 24 horas primeiro ("BATCH 24 HORAS"); os normais numeram-se a partir de 1
+    const n24 = batches.filter(b => b.h24).length;
+    let normal = 0, h24 = 0;
+    for (const b of batches) {
+      if (b.h24) h24++; else normal++;
+      lista.append(cardBatch(b.h24 ? (n24 > 1 ? `24 HORAS · ${h24}` : "24 HORAS") : normal, b, limite, batches.ordens24 ?? []));
+    }
   }
+
+  // Número da encomenda de uma entrada ("6518707_1489629_label.pdf" ou "6518707_1489629")
+  const encomendaDe = nome => Logica.inteiro(String(nome).split("_")[0]);
 
   function el(tag, props = {}, ...filhos) {
     const e = Object.assign(document.createElement(tag), props);
@@ -1173,7 +1214,7 @@ function criarProgresso(el, tituloBase = document.title) {
     return e;
   }
 
-  function cardBatch(indice, dados, limite) {
+  function cardBatch(indice, dados, limite, ordens24 = []) {
     const total = dados.reduce((s, [, v]) => s + v, 0);
     const ocupacao = limite > 0 ? total / limite : 0;
     const cor = ocupacao > 1 ? "var(--erro)" : ocupacao >= 0.9 ? "var(--aviso)" : "var(--sucesso)";
@@ -1202,13 +1243,22 @@ function criarProgresso(el, tituloBase = document.title) {
       botao.setAttribute("aria-expanded", String(!detalhe.hidden));
     });
 
-    const card = el("section", { className: "card batch" },
+    // Batch normal: encomendas 24 horas que ficam no meio do intervalo (não entram neste batch)
+    const primeira = encomendaDe(dados[0][0]), ultimaEnc = encomendaDe(dados[n - 1][0]);
+    const noMeio = dados.h24 ? [] : ordens24.filter(o => o > primeira && o < ultimaEnc);
+    const nota24 = dados.h24
+      ? el("div", { className: "nota-24h", textContent: `Encomendas 24 horas: fazem um batch à parte, fora dos outros.` })
+      : noMeio.length ? el("div", { className: "nota-24h", textContent:
+        `Neste intervalo há ${noMeio.length === 1 ? "1 encomenda 24 horas que não entra" : `${noMeio.length} encomendas 24 horas que não entram`} ` +
+        `neste batch (${noMeio.length === 1 ? "vai" : "vão"} no batch 24 horas): ${noMeio.join(", ")}` }) : "";
+
+    const card = el("section", { className: `card batch${dados.h24 ? " h24" : ""}` },
       el("div", { className: "topo" },
         el("span", { className: "pill", textContent: `BATCH ${indice}` }),
         el("span", { className: "total" }, el("b", { textContent: fmt(total) }), el("span", { textContent: ` / ${fmt(limite)}` }))),
       el("div", { className: "ocupacao" }, barra, el("em", { textContent: `${Math.round(ocupacao * 100)}%` })),
       el("div", { className: "intervalo", textContent: `${n} ${plural(n, ...unidade)}  ·  ${intervalo}` }),
-      botao, detalhe);
+      nota24, botao, detalhe);
     card.style.setProperty("--cor", cor);
     return card;
   }
