@@ -341,6 +341,12 @@
   .resultado-dup p { margin: 6px 0 0; }
   .nomes-dup { padding: 14px 18px; border-color: var(--aviso); }
   .nomes-dup p { margin: 6px 0 8px; color: var(--texto-sec); }
+  .h24-dup { padding: 14px 18px; border-color: var(--aviso); }
+  .h24-dup p { margin: 6px 0 8px; color: var(--texto-sec); }
+  .h24-dup .ficheiros { max-height: 260px; overflow: auto; }
+  .pesquisa-h24 { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+  .pesquisa-h24 .btn { width: auto; flex: none; padding: 0 14px; white-space: nowrap; }
+  .pesquisa-h24 code { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 6px; background: var(--sub); font: 13px/20px var(--mono); overflow-wrap: anywhere; }
 
   /* Pergunta antes de mexer na pasta (só avisos, nunca para sucesso) */
   #dialogo-dup {
@@ -407,7 +413,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-processar" type="button">Processar PDFs</button>
-      <div class="versao">Versão web 1.4.3</div>
+      <div class="versao">Versão web 1.4.4</div>
     </div>
     </div>
 
@@ -435,7 +441,7 @@
 
       <div class="rodape">
         <button class="btn-principal" id="btn-atualizar" type="button">Atualizar</button>
-        <div class="versao">Versão web 1.4.3 · F5 atualiza</div>
+        <div class="versao">Versão web 1.4.4 · F5 atualiza</div>
       </div>
     </div>
 
@@ -469,7 +475,7 @@
 
       <div class="rodape">
         <button class="btn-principal" id="btn-limpar-dup" type="button" disabled>Limpar duplicados</button>
-        <div class="versao">Versão web 1.4.3</div>
+        <div class="versao">Versão web 1.4.4</div>
       </div>
     </div>
   </aside>
@@ -1814,6 +1820,11 @@ const Duplicados = (() => {
     return { papeis: unicos(papeis) };
   }
 
+  // Serviço 24 horas: o produto da tabela do item diz "24 Horas" (ex.: "Impressão Fotográfica - Impressões
+  // 24 Horas - 10x15"). A lista do fundo ("Impressão 24 H - 10x15 DPII Lustre") é da encomenda toda e não
+  // conta, como no papel. Só serve para avisar: estas encomendas vão num batch à parte.
+  const e24Horas = linhas => /\b24\s*Horas\b/i.test(String(linhas));
+
   // Ordem dos nomes numa pasta do Windows (maiúsculas e minúsculas iguais)
   function ordemDaPasta(a, b) {
     const x = a.toUpperCase(), y = b.toUpperCase();
@@ -1904,7 +1915,7 @@ const Duplicados = (() => {
     return `${m[1]} (${n})${m[2] ?? ""}`;
   }
 
-  return { PASTA_DUPLICADOS, NIVEIS, papeisNoTexto, papelDaPasta, compativeis, lerEtiqueta, ordemDaPasta, idDoNome,
+  return { PASTA_DUPLICADOS, NIVEIS, papeisNoTexto, papelDaPasta, compativeis, lerEtiqueta, e24Horas, ordemDaPasta, idDoNome,
     preferida, decidir, agrupar, resumoPastas, iguais, nomeAlternativo };
 })();
 </script>
@@ -1923,7 +1934,7 @@ const Duplicados = (() => {
 
   // origem: { nome, no, handle } (Escolher pasta / arrastar com acesso à pasta) ou { nome, ficheiros } (só leitura)
   let origem = null;
-  let analise = null;     // { lista, grupos, nomesIguais }
+  let analise = null;     // { lista, grupos, nomesIguais, h24 }
   let ultimaLimpeza = null;
   let ocupado = false;
   let acao = "mover";     // abre sempre em "Mover" (o mais seguro)
@@ -2148,19 +2159,30 @@ const Duplicados = (() => {
         barra.atualizar(k / grupos.length, `A ler etiquetas · ${fmt(k + 1)} de ${fmt(grupos.length)} · ${g.copias[0].nome}`);
         const texto = await textoDoPdf(await g.copias[0].obter());
         g.etiqueta = texto.trim() ? D.lerEtiqueta(texto) : null;
+        g.copias.forEach(c => { c.h24 = D.e24Horas(texto); });
         const d = D.decidir(g.copias, g.etiqueta);
         g.fica = d.fica && new Set(d.fica);
         g.motivo = d.motivo;
         g.ignorado = false;
       }
+      // Encomendas 24 horas (só aviso): lê-se também o texto dos PDFs que não são repetidos
+      const sozinhos = lista.filter(f => f.h24 === undefined);
+      for (const [i, f] of sozinhos.entries()) {
+        barra.atualizar(i / sozinhos.length, `A procurar encomendas 24 horas · ${fmt(i + 1)} de ${fmt(sozinhos.length)} · ${f.nome}`);
+        f.h24 = D.e24Horas(await textoDoPdf(await f.obter()));
+      }
+      const h24 = lista.filter(f => f.h24).sort((a, b) => D.ordemDaPasta(a.nome, b.nome) || D.ordemDaPasta(a.caminho, b.caminho));
+
       // Primeiro os que precisam de atenção (a ordem não muda ao escolher, para nada saltar no ecrã)
       grupos.sort((a, b) => ORDEM_ESTADO[estadoGrupo(a)] - ORDEM_ESTADO[estadoGrupo(b)]);
-      analise = { lista, grupos, nomesIguais };
+      analise = { lista, grupos, nomesIguais, h24 };
       mostrar();
       const n = grupos.length;
-      barra.concluir(true, n ? `${n} PDF${plural(n, "", "s")} repetido${plural(n, "", "s")}` : "Nenhum PDF repetido");
+      const n24 = new Set(h24.map(f => f.nome.split("_")[0])).size;
+      const extra24 = n24 ? ` · ${n24} encomenda${plural(n24, "", "s")} 24 horas` : "";
+      barra.concluir(true, (n ? `${n} PDF${plural(n, "", "s")} repetido${plural(n, "", "s")}` : "Nenhum PDF repetido") + extra24);
       if (!ultimaLimpeza) {
-        estado(n ? `Concluído: ${n} PDF${plural(n, "", "s")} repetido${plural(n, "", "s")}.` : "Concluído: nenhum PDF repetido.", "ok");
+        estado((n ? `Concluído: ${n} PDF${plural(n, "", "s")} repetido${plural(n, "", "s")}` : "Concluído: nenhum PDF repetido") + `${extra24}.`, "ok");
       }
     } catch (erro) {
       barra.concluir(false, "Não foi possível ler a pasta");
@@ -2256,7 +2278,8 @@ const Duplicados = (() => {
     lista.replaceChildren();
     if (ultimaLimpeza) lista.append(cardLimpeza(ultimaLimpeza));
     pintarResumo();
-    const { grupos, nomesIguais } = analise;
+    const { grupos, nomesIguais, h24 } = analise;
+    if (h24.length) lista.append(card24Horas(h24));
     if (grupos.length) {
       lista.append(el("section", { className: "card pastas-dup" },
         el("div", { className: "titulo-card", textContent: "Pastas" }),
@@ -2272,6 +2295,35 @@ const Duplicados = (() => {
     for (const g of grupos) lista.append(cardGrupo(g));
     $("vazio-dup").textContent = "Nenhum PDF repetido nesta pasta ✓";
     $("vazio-dup").hidden = grupos.length > 0 || nomesIguais.length > 0;
+  }
+
+  // Aviso das encomendas 24 horas: vão num batch à parte. Não se mexe em nada: dá a lista e a pesquisa do
+  // Explorador pelo ID (o segundo número do nome), para as tirar à mão.
+  function card24Horas(h24) {
+    const encomendas = new Set(h24.map(f => f.nome.split("_")[0])).size;
+    const ids = [...new Set(h24.map(f => D.idDoNome(f.nome)).filter(Boolean))];
+    const pesquisa = ids.map(id => `*${id}*`).join(" OR ");
+    const copiar = el("button", { className: "btn", type: "button", textContent: "Copiar pesquisa" });
+    copiar.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(pesquisa);
+      } catch (e) {
+        const t = el("textarea", { value: pesquisa });
+        document.body.append(t);
+        t.select();
+        document.execCommand("copy");
+        t.remove();
+      }
+      copiar.textContent = "Copiado!";
+      setTimeout(() => { copiar.textContent = "Copiar pesquisa"; }, 1300);
+    });
+    return el("section", { className: "card h24-dup" },
+      el("div", { className: "aviso-titulo", textContent: `Encomendas 24 horas · ${encomendas} encomenda${plural(encomendas, "", "s")}, ${h24.length} PDF${plural(h24.length, "", "s")}` }),
+      el("p", { textContent: "Vão num batch à parte: tira-as destas pastas antes de fazer os batches. A app não mexe nelas." }),
+      el("div", { className: "ficheiros" }, ...h24.map(f => el("div", {},
+        el("span", { textContent: f.nome }), el("span", { textContent: f.dir || origem.nome })))),
+      ids.length > 0 && el("div", { className: "pesquisa-h24" },
+        el("code", { textContent: pesquisa }), copiar));
   }
 
   function cardLimpeza({ feitos, falhas, acao: a }) {

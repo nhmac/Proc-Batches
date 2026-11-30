@@ -4,7 +4,7 @@ Agrupa os PDFs de etiquetas em batches até ao limite de quantidade.
 
 - **App:** https://nhmac.github.io/Proc-Batches/ (Chrome, Edge ou Brave; pode ser instalada como app)
 - **Repositório:** https://github.com/nhmac/Proc-Batches (código-fonte no `main`; o site é gerado e publicado pelo GitHub Actions)
-- **Versão atual:** web 1.4.3 (modo Duplicados; opção "Apagar" desligada; sem o popup das fotos 10x10)
+- **Versão atual:** web 1.4.4 (modo Duplicados; opção "Apagar" desligada; sem o popup das fotos 10x10; aviso das encomendas 24 horas)
 
 Os PDFs são lidos no browser e não são enviados para lado nenhum.
 
@@ -112,6 +112,12 @@ A versão Python não tem este modo.
 - **Fotos 10x10:** a 1.4.2 tinha um popup só de informação ("Fotos 10x10 encontradas" › Frontier ›
   Encomenda …). Foi retirado na 1.4.3, a pedido do utilizador: o código voltou ao da 1.4.1 (a análise
   volta a ler só uma etiqueta por grupo de repetidos, e cada etiqueta inteira).
+- **Encomendas 24 horas** (desde a 1.4.4, só aviso): vão num batch à parte. A análise lê o texto de todos os
+  PDFs (uma vez por conteúdo; antes só os repetidos), por isso demora mais. Conta só o produto da tabela do item
+  com "24 Horas" (ex.: "Impressão Fotográfica - Impressões 24 Horas - 10x15"; `e24Horas`); a lista do fundo
+  ("Impressão 24 H - …") é da encomenda toda e não conta, como no papel. Mostra um cartão com os PDFs, a pasta
+  de cada um e a pesquisa do Explorador pelo ID (`*1489629* OR …`, botão "Copiar pesquisa"). Não mexe neles.
+  Exemplo real: 6518707_1489629 (20/08/2026, DPII Lustre).
 - A pasta escolhe-se só para leitura; a autorização para alterar pede-se ao carregar em Limpar. Só funciona
   no Chrome/Edge com "Escolher pasta…" (ou ao arrastar a pasta). Sem isso, a análise faz-se mas o Limpar
   fica desligado. A pasta `_Duplicados` é ignorada nas análises seguintes.
