@@ -395,6 +395,7 @@
   .hit-proc b { font-weight: 600; white-space: nowrap; }
   .hit-proc span { font: 13px/20px var(--mono); overflow-wrap: anywhere; }
   .hit-proc small { grid-column: 2; color: var(--texto-sec); font-size: 12.5px; }
+  .hit-proc small.linhas-xml { color: var(--accent-texto); overflow-wrap: anywhere; }
   .nota-proc { color: var(--texto-sec); font-size: 13px; }
   .barra-proc { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .barra-proc .btn { width: auto; padding: 0 16px; }
@@ -458,7 +459,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-processar" type="button">Processar PDFs</button>
-      <div class="versao">Versão web 1.5</div>
+      <div class="versao">Versão web 1.5.1</div>
     </div>
     </div>
 
@@ -486,7 +487,7 @@
 
       <div class="rodape">
         <button class="btn-principal" id="btn-atualizar" type="button">Atualizar</button>
-        <div class="versao">Versão web 1.5 · F5 atualiza</div>
+        <div class="versao">Versão web 1.5.1 · F5 atualiza</div>
       </div>
     </div>
 
@@ -520,7 +521,7 @@
 
       <div class="rodape">
         <button class="btn-principal" id="btn-limpar-dup" type="button" disabled>Limpar duplicados</button>
-        <div class="versao">Versão web 1.5</div>
+        <div class="versao">Versão web 1.5.1</div>
       </div>
     </div>
     <div class="vista-side" id="side-procurar" hidden>
@@ -550,7 +551,7 @@
 
       <div class="rodape">
         <button class="btn-principal" id="btn-copiar-proc" type="button" disabled>Copiar resultados</button>
-        <div class="versao">Versão web 1.5</div>
+        <div class="versao">Versão web 1.5.1</div>
       </div>
     </div>
   </aside>
@@ -2534,7 +2535,8 @@ const Duplicados = (() => {
 <script id="logica-procurar">
 // Modo Procurar (1.5): procura números nos ficheiros dos batches (XML). Veio do artefacto
 // "Procurar em Batches" do claude.ai, com a mesma lógica. Sem DOM: testes em testes/procurar.js.
-//   lerBatch(nome, texto)  -> { batchId, encomendas: [{inicio, fim, orderId, imagens, copias}], min, max }
+//   lerBatch(nome, texto)  -> { batchId, encomendas: [{inicio, fim, linhaInicio, linhaFim, orderId, imagens, copias}], min, max }
+//                             (linhaInicio / linhaFim: linhas do <order> e do </order> no ficheiro, a contar de 1)
 //   termos(texto)          -> números a procurar, sem repetidos, pela ordem escrita
 //   procurar(termo, lidos) -> [{ ficheiro, encomenda, linha }] (uma vez por encomenda / linha)
 //   nota(termo, lidos)     -> explicação para um número que não aparece
@@ -2547,9 +2549,15 @@ const Procurar = (() => {
     const bm = texto.match(/<batch-id>\s*([^<\s]+)\s*<\/batch-id>/i);
     const batchId = bm ? bm[1] : ((nome.match(/(\d{3,})(?!.*\d)/) || [])[1] || nome);
     const encomendas = [], re = /<order>[\s\S]*?<\/order>/gi;
-    let m;
+    // Linhas contadas de uma vez, a avançar no texto (as encomendas vêm por ordem)
+    let m, pos = 0, linha = 1;
+    const linhaEm = i => {
+      for (; pos < i; pos++) if (texto.charCodeAt(pos) === 10) linha++;
+      return linha;
+    };
     while ((m = re.exec(texto))) {
       const bloco = m[0];
+      const linhaInicio = linhaEm(m.index), linhaFim = linhaEm(m.index + bloco.length - 1);
       const om = bloco.match(/<order-id>\s*([^<]+?)\s*<\/order-id>/i);
       let imagens = 0, copias = 0, im;
       const ire = /<image\b([^>]*)>/gi;
@@ -2558,7 +2566,7 @@ const Procurar = (() => {
         const c = im[1].match(/copies\s*=\s*"(\d+)"/i);
         copias += c ? parseInt(c[1], 10) : 1;
       }
-      encomendas.push({ inicio: m.index, fim: m.index + bloco.length, orderId: om ? om[1] : null, imagens, copias });
+      encomendas.push({ inicio: m.index, fim: m.index + bloco.length, linhaInicio, linhaFim, orderId: om ? om[1] : null, imagens, copias });
     }
     let min = null, max = null;
     for (const e of encomendas) {
@@ -2722,7 +2730,10 @@ const Procurar = (() => {
           return el("div", { className: "hit-proc" },
             el("b", { textContent: `Batch ${h.ficheiro.batchId}` }),
             el("span", { textContent: h.encomenda ? (h.encomenda.orderId || "encomenda sem order-id") : `linha ${h.linha}` }),
-            det && el("small", { textContent: det }));
+            det && el("small", { textContent: det }),
+            h.encomenda && el("small", { className: "linhas-xml", textContent:
+              (h.encomenda.linhaInicio === h.encomenda.linhaFim ? `Linha ${h.encomenda.linhaInicio}` : `Linhas ${h.encomenda.linhaInicio} a ${h.encomenda.linhaFim}`) +
+              ` de ${h.ficheiro.nome.split("/").pop()}` }));
         })));
         ultimos.push(`${t}\t${hits.map(h => `Batch ${h.ficheiro.batchId} (${h.encomenda ? h.encomenda.orderId : "linha " + h.linha})`).join("; ")}`);
       } else {

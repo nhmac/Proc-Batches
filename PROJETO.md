@@ -4,7 +4,7 @@ Agrupa os PDFs de etiquetas em batches até ao limite de quantidade.
 
 - **App:** https://nhmac.github.io/Proc-Batches/ (Chrome, Edge ou Brave; pode ser instalada como app)
 - **Repositório:** https://github.com/nhmac/Proc-Batches (código-fonte no `main`; o site é gerado e publicado pelo GitHub Actions)
-- **Versão atual:** web 1.5 (modo Procurar; modo Duplicados; opção "Apagar" desligada; sem o popup das fotos 10x10; encomendas 24 horas num batch à parte)
+- **Versão atual:** web 1.5.1 (modo Procurar, com as linhas da encomenda no XML; modo Duplicados; opção "Apagar" desligada; sem o popup das fotos 10x10; encomendas 24 horas num batch à parte)
 
 Os PDFs são lidos no browser e não são enviados para lado nenhum.
 
@@ -150,7 +150,9 @@ lógica. Lógica no `<script id="logica-procurar">` (objeto `Procurar`, sem DOM;
   `<order>` é uma encomenda, com o `<order-id>`, as imagens e as cópias (`copies="…"`). O intervalo do
   batch é o menor e o maior número de encomenda (antes do "_").
 - A pesquisa corre em todo o texto e só conta o número completo (3480140 não apanha 34801401). Mostra o
-  batch e a encomenda onde aparece (ou a linha, se estiver fora de uma encomenda). Um número que não
+  batch e a encomenda onde aparece (ou a linha, se estiver fora de uma encomenda). Desde a 1.5.1 mostra
+  também as linhas do XML que são dessa encomenda, do `<order>` ao `</order>` ("Linhas 11 a 709 de
+  dreambooks-batch-3974.xml"), para a encontrar no ficheiro. Um número que não
   aparece diz se está dentro do intervalo de algum batch ou entre que batches ficaria.
 - "Copiar resultados" copia uma linha por número (número, tabulação, batches ou "NÃO EXISTE").
 - Os números escritos ficam guardados no browser (`procbatches.procurar.nums`); os ficheiros não.
