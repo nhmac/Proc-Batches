@@ -4,7 +4,7 @@ Agrupa os PDFs de etiquetas em batches até ao limite de quantidade.
 
 - **App:** https://nhmac.github.io/Proc-Batches/ (Chrome, Edge ou Brave; pode ser instalada como app)
 - **Repositório:** https://github.com/nhmac/Proc-Batches (código-fonte no `main`; o site é gerado e publicado pelo GitHub Actions)
-- **Versão atual:** web 1.4.4 (modo Duplicados; opção "Apagar" desligada; sem o popup das fotos 10x10; encomendas 24 horas num batch à parte)
+- **Versão atual:** web 1.5 (modo Procurar; modo Duplicados; opção "Apagar" desligada; sem o popup das fotos 10x10; encomendas 24 horas num batch à parte)
 
 Os PDFs são lidos no browser e não são enviados para lado nenhum.
 
@@ -39,6 +39,9 @@ já está no código mas desligado ("em desenvolvimento", `NUMERACAO_ATIVA`).
 O modo **Duplicados** (desde a 1.4) encontra PDFs repetidos nas pastas de papel e tira as cópias a mais.
 Ver "Modo Duplicados", abaixo.
 
+O modo **Procurar** (desde a 1.5) diz em que batch está cada número de encomenda, a partir dos XML dos
+batches. Ver "Modo Procurar", abaixo.
+
 ## Atualizar a app
 
 O GitHub é a única fonte: funciona igual em qualquer PC ou no Claude Code na web.
@@ -61,7 +64,7 @@ Só usa a biblioteca padrão do Python e o git.
 | `PDFs/` | PDFs de exemplo para testes |
 | `main.py`, `processamento_ui.py` | Versão Python (referência da lógica): tem os dois modos do Agrupar e as mesmas regras desde a 1.3.1; não tem a Numeração |
 | `debug/` | Scripts para descobrir as coordenadas do número na etiqueta |
-| `testes/` | `node testes/duplicados.js`: testes da lógica do modo Duplicados (sem PDFs reais) |
+| `testes/` | `node testes/duplicados.js`, `node testes/batches24.js` e `node testes/procurar.js`: testes da lógica (sem ficheiros reais) |
 
 ## Versão Python e scripts de debug
 
@@ -133,3 +136,21 @@ igual à limpeza feita à mão. Com vários papéis na tabela, testado com três
 6487814_1430613 e 6488698_1432278: itens CA Lustre e DPII Lustre, de 2 e 3 páginas): ficam as cópias em
 CA Lustre e DPII Lustre, saem as de outras pastas. O valor do "Tipo de Papel" acaba no " - " seguinte, porque
 as linhas "Ficheiros de: … - Tipo de Papel: … - Plastificação: …" das páginas seguintes o repetem.
+
+## Modo Procurar
+
+Veio do artefacto "Procurar em Batches" do claude.ai (pedido do utilizador, 2026-12-01), com a mesma
+lógica. Lógica no `<script id="logica-procurar">` (objeto `Procurar`, sem DOM; testes em
+`testes/procurar.js`), interface no `<script id="procurar">`. A versão Python não tem este modo.
+
+- Escrevem-se os números (um por linha, ou separados por espaço, vírgula ou ponto e vírgula) e
+  carregam-se os ficheiros dos batches: "Escolher pasta…" (lê as subpastas), "Escolher ficheiros…" ou
+  arrastar para a janela. Imagens, PDFs e outros binários são ignorados. Os ficheiros só se leem.
+- Cada ficheiro: o número do batch é o `<batch-id>` (sem ele, o último número do nome do ficheiro); cada
+  `<order>` é uma encomenda, com o `<order-id>`, as imagens e as cópias (`copies="…"`). O intervalo do
+  batch é o menor e o maior número de encomenda (antes do "_").
+- A pesquisa corre em todo o texto e só conta o número completo (3480140 não apanha 34801401). Mostra o
+  batch e a encomenda onde aparece (ou a linha, se estiver fora de uma encomenda). Um número que não
+  aparece diz se está dentro do intervalo de algum batch ou entre que batches ficaria.
+- "Copiar resultados" copia uma linha por número (número, tabulação, batches ou "NÃO EXISTE").
+- Os números escritos ficam guardados no browser (`procbatches.procurar.nums`); os ficheiros não.

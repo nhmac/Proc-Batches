@@ -364,6 +364,53 @@
     .linhas-pastas div { gap: 10px; }
   }
 </style>
+<style id="procurar-css">
+  /* ------------------------------------------------- Modo Procurar (1.5) */
+  /* Quatro separadores em duas linhas: Agrupar | Duplicados, Procurar | Numeração */
+  #tab-numeracao { grid-column: auto; }
+  #estado-proc { color: var(--texto-sec); text-align: right; }
+  #estado-proc[data-tipo="ok"] { color: var(--sucesso); }
+  #estado-proc[data-tipo="aviso"] { color: var(--aviso); }
+  #estado-proc[data-tipo="ativo"] { color: var(--accent-texto); }
+  #nums-proc {
+    width: 100%; min-height: 120px; resize: vertical; padding: 10px; border-radius: 6px;
+    background: var(--sub); border: 2px solid var(--borda); font: 13px/1.5 var(--mono); color: var(--texto);
+  }
+  #nums-proc:focus { border-color: var(--accent); outline: none; }
+  .resultados-proc { padding: 0; overflow-x: auto; }
+  .resultados-proc table { width: 100%; border-collapse: collapse; }
+  .resultados-proc th {
+    text-align: left; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--texto-sec); padding: 10px 14px; border-bottom: 1px solid var(--borda); white-space: nowrap;
+  }
+  .resultados-proc td { padding: 10px 14px; border-bottom: 1px solid var(--borda); vertical-align: top; }
+  .resultados-proc tr:last-child td { border-bottom: 0; }
+  .resultados-proc tr.encontrado td:first-child { box-shadow: inset 3px 0 0 var(--sucesso); }
+  .resultados-proc tr.falta td:first-child { box-shadow: inset 3px 0 0 var(--erro); }
+  .resultados-proc .num { font: 600 13px/20px var(--mono); white-space: nowrap; }
+  .pill.ok { background: transparent; color: var(--sucesso-texto); box-shadow: inset 0 0 0 1px var(--sucesso); }
+  .pill.falta { background: transparent; color: var(--erro); box-shadow: inset 0 0 0 1px var(--erro); }
+  .hits-proc { display: grid; gap: 4px; }
+  .hit-proc { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; font-variant-numeric: tabular-nums; }
+  .hit-proc b { font-weight: 600; white-space: nowrap; }
+  .hit-proc span { font: 13px/20px var(--mono); overflow-wrap: anywhere; }
+  .hit-proc small { grid-column: 2; color: var(--texto-sec); font-size: 12.5px; }
+  .nota-proc { color: var(--texto-sec); font-size: 13px; }
+  .barra-proc { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .barra-proc .btn { width: auto; padding: 0 16px; }
+  .ficheiros-proc { padding: 14px 16px 12px; display: grid; gap: 8px; }
+  .ficheiros-proc .linhas { display: grid; max-height: 360px; overflow: auto; }
+  .ficheiros-proc .linha {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 12px;
+    padding: 5px 10px; border-radius: 4px; font-variant-numeric: tabular-nums;
+  }
+  .ficheiros-proc .linha:nth-child(even) { background: var(--linha-alt); }
+  .ficheiros-proc .linha b { font-weight: 600; white-space: nowrap; }
+  .ficheiros-proc .linha span { color: var(--texto-sec); font-size: 13px; overflow-wrap: anywhere; }
+  .ficheiros-proc .linha span.erro { color: var(--erro); }
+  .ficheiros-proc .tirar { border: 0; background: transparent; color: var(--texto-sec); cursor: pointer; padding: 0 6px; border-radius: 4px; font-size: 16px; line-height: 20px; }
+  .ficheiros-proc .tirar:hover { color: var(--texto); background: var(--card-hover); }
+</style>
 
 <div class="app">
   <aside class="sidebar">
@@ -373,6 +420,7 @@
     <div class="vistas" role="tablist" aria-label="Modo">
       <button type="button" role="tab" id="tab-agrupar" aria-selected="true" aria-controls="main-agrupar">Agrupar</button>
       <button type="button" role="tab" id="tab-duplicados" aria-selected="false" aria-controls="main-duplicados">Duplicados</button>
+      <button type="button" role="tab" id="tab-procurar" aria-selected="false" aria-controls="main-procurar">Procurar</button>
       <button type="button" role="tab" id="tab-numeracao" aria-selected="false" aria-controls="main-numeracao" disabled title="Em desenvolvimento">Numeração - em desenvolvimento</button>
     </div>
 
@@ -410,7 +458,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-processar" type="button">Processar PDFs</button>
-      <div class="versao">Versão web 1.4.4</div>
+      <div class="versao">Versão web 1.5</div>
     </div>
     </div>
 
@@ -438,7 +486,7 @@
 
       <div class="rodape">
         <button class="btn-principal" id="btn-atualizar" type="button">Atualizar</button>
-        <div class="versao">Versão web 1.4.4 · F5 atualiza</div>
+        <div class="versao">Versão web 1.5 · F5 atualiza</div>
       </div>
     </div>
 
@@ -472,7 +520,37 @@
 
       <div class="rodape">
         <button class="btn-principal" id="btn-limpar-dup" type="button" disabled>Limpar duplicados</button>
-        <div class="versao">Versão web 1.4.4</div>
+        <div class="versao">Versão web 1.5</div>
+      </div>
+    </div>
+    <div class="vista-side" id="side-procurar" hidden>
+      <label class="secao" for="nums-proc">Números a procurar</label>
+      <textarea id="nums-proc" spellcheck="false" placeholder="3480250&#10;3480178&#10;6533570"></textarea>
+      <div class="dica">Um por linha, ou separados por espaço, vírgula ou ponto e vírgula. Só conta o número completo: 3480140 não apanha 34801401.</div>
+
+      <div class="secao">Ficheiros dos batches</div>
+      <div class="grupo">
+        <div class="botoes-origem">
+          <button class="btn" id="btn-pasta-proc" type="button">Escolher pasta…</button>
+          <button class="btn" id="btn-ficheiros-proc" type="button">Escolher ficheiros…</button>
+        </div>
+        <input id="input-pasta-proc" type="file" webkitdirectory multiple hidden>
+        <input id="input-ficheiros-proc" type="file" multiple hidden>
+        <div class="chip" id="chip-proc">
+          <div class="nome" id="nome-proc">Nenhum ficheiro carregado</div>
+        </div>
+        <div class="dica">Os XML dos batches (ou a pasta inteira). Também se podem arrastar para a janela.</div>
+        <button class="link" id="btn-limpar-proc" type="button" hidden>Limpar ficheiros</button>
+      </div>
+
+      <div class="privado">
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M4 7V5a4 4 0 0 1 8 0v2M3 7h10v7H3z"/></svg>
+        <span>Os ficheiros são lidos neste browser. Nenhum ficheiro é enviado nem alterado.</span>
+      </div>
+
+      <div class="rodape">
+        <button class="btn-principal" id="btn-copiar-proc" type="button" disabled>Copiar resultados</button>
+        <div class="versao">Versão web 1.5</div>
       </div>
     </div>
   </aside>
@@ -550,6 +628,31 @@
 
       <div id="lista-dup"></div>
       <div class="vazio" id="vazio-dup">Escolhe a pasta com as pastas de papel</div>
+    </div>
+    <div class="vista-main" id="main-procurar" role="tabpanel" aria-labelledby="tab-procurar" hidden>
+      <div class="cabecalho">
+        <h2>Procurar em batches</h2>
+        <div id="estado-proc" role="status">Pronto para iniciar</div>
+      </div>
+
+      <div class="stats" id="stats-proc" hidden>
+        <div class="card stat"><b id="stat-proc-nums">0</b><span>Números</span></div>
+        <div class="card stat"><b id="stat-proc-ok">0</b><span>Encontrados</span></div>
+        <div class="card stat"><b id="stat-proc-falta">0</b><span>Não existem</span></div>
+      </div>
+
+      <section class="card resultados-proc" id="resultados-proc" hidden>
+        <table>
+          <thead><tr><th>Número</th><th>Estado</th><th>Onde está</th></tr></thead>
+          <tbody id="tabela-proc"></tbody>
+        </table>
+      </section>
+      <div class="vazio" id="vazio-proc">Escreve os números e carrega os ficheiros dos batches</div>
+
+      <section class="card ficheiros-proc" id="ficheiros-proc" hidden>
+        <div class="titulo-card" id="titulo-ficheiros-proc">Ficheiros carregados</div>
+        <div class="linhas" id="linhas-proc"></div>
+      </section>
     </div>
   </main>
 </div>
@@ -1410,7 +1513,7 @@ const Numeracao = (() => {
   // Modo Numeração desligado por agora (em desenvolvimento): o código fica todo, só não se entra.
   // Para voltar a ligar: NUMERACAO_ATIVA = true e tirar o disabled/texto do botão #tab-numeracao.
   const NUMERACAO_ATIVA = false;
-  const VISTAS = ["agrupar", "duplicados", "numeracao"];
+  const VISTAS = ["agrupar", "duplicados", "procurar", "numeracao"];
   function mudarVista(v) {
     if (!VISTAS.includes(v) || (v === "numeracao" && !NUMERACAO_ATIVA)) v = "agrupar";
     document.body.dataset.vista = v;
@@ -2426,5 +2529,278 @@ const Duplicados = (() => {
   }
 
   pintarAcao();
+})();
+</script>
+<script id="logica-procurar">
+// Modo Procurar (1.5): procura números nos ficheiros dos batches (XML). Veio do artefacto
+// "Procurar em Batches" do claude.ai, com a mesma lógica. Sem DOM: testes em testes/procurar.js.
+//   lerBatch(nome, texto)  -> { batchId, encomendas: [{inicio, fim, orderId, imagens, copias}], min, max }
+//   termos(texto)          -> números a procurar, sem repetidos, pela ordem escrita
+//   procurar(termo, lidos) -> [{ ficheiro, encomenda, linha }] (uma vez por encomenda / linha)
+//   nota(termo, lidos)     -> explicação para um número que não aparece
+const Procurar = (() => {
+  // Imagens, PDFs e outros binários não são ficheiros de batch
+  const SALTAR = /\.(jpe?g|png|gif|bmp|tiff?|webp|heic|pdf|zip|rar|7z|psd|ai|mp4|mov|exe|dll)$/i;
+  const TAMANHO_MAX = 80 * 1024 * 1024;
+
+  function lerBatch(nome, texto) {
+    const bm = texto.match(/<batch-id>\s*([^<\s]+)\s*<\/batch-id>/i);
+    const batchId = bm ? bm[1] : ((nome.match(/(\d{3,})(?!.*\d)/) || [])[1] || nome);
+    const encomendas = [], re = /<order>[\s\S]*?<\/order>/gi;
+    let m;
+    while ((m = re.exec(texto))) {
+      const bloco = m[0];
+      const om = bloco.match(/<order-id>\s*([^<]+?)\s*<\/order-id>/i);
+      let imagens = 0, copias = 0, im;
+      const ire = /<image\b([^>]*)>/gi;
+      while ((im = ire.exec(bloco))) {
+        imagens++;
+        const c = im[1].match(/copies\s*=\s*"(\d+)"/i);
+        copias += c ? parseInt(c[1], 10) : 1;
+      }
+      encomendas.push({ inicio: m.index, fim: m.index + bloco.length, orderId: om ? om[1] : null, imagens, copias });
+    }
+    let min = null, max = null;
+    for (const e of encomendas) {
+      if (!e.orderId) continue;
+      const n = parseInt(e.orderId.split("_")[0], 10);
+      if (isNaN(n)) continue;
+      if (min === null || n < min) min = n;
+      if (max === null || n > max) max = n;
+    }
+    return { batchId, encomendas, min, max };
+  }
+
+  function termos(texto) {
+    const vistos = new Set(), out = [];
+    for (let t of texto.split(/[\s,;]+/)) {
+      t = t.trim();
+      if (t && !vistos.has(t)) { vistos.add(t); out.push(t); }
+    }
+    return out;
+  }
+
+  const escapar = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  // Só o número completo: não pode ter algarismos colados antes nem depois
+  function procurar(termo, lidos) {
+    const re = new RegExp("(?<![0-9])" + escapar(termo) + "(?![0-9])", "g");
+    const hits = [], vistos = new Set();
+    for (const f of lidos) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(f.texto))) {
+        const enc = f.encomendas.find(e => m.index >= e.inicio && m.index < e.fim) || null;
+        const linha = enc ? null : f.texto.slice(0, m.index).split("\n").length;
+        const k = f.chave + "|" + (enc ? enc.inicio : "L" + linha);
+        if (!vistos.has(k)) { vistos.add(k); hits.push({ ficheiro: f, encomenda: enc, linha }); }
+      }
+    }
+    return hits;
+  }
+
+  function nota(termo, lidos) {
+    if (!/^\d+$/.test(termo)) return "Não aparece em nenhum ficheiro carregado.";
+    const n = parseInt(termo, 10);
+    const cobrem = lidos.filter(f => f.min !== null && n >= f.min && n <= f.max);
+    if (cobrem.length) return `Está dentro do intervalo do batch ${cobrem.map(f => f.batchId).join(", ")}, mas não aparece lá.`;
+    let antes = null, depois = null;
+    for (const f of lidos) {
+      if (f.max !== null && f.max < n && (!antes || f.max > antes.max)) antes = f;
+      if (f.min !== null && f.min > n && (!depois || f.min < depois.min)) depois = f;
+    }
+    return "Nenhum ficheiro carregado cobre este número." +
+      (antes && depois ? ` Ficaria entre o batch ${antes.batchId} e o ${depois.batchId}.`
+        : antes ? ` Todos os carregados são anteriores (último: batch ${antes.batchId}).`
+        : depois ? ` Todos os carregados são posteriores (primeiro: batch ${depois.batchId}).` : "");
+  }
+
+  return { SALTAR, TAMANHO_MAX, lerBatch, termos, procurar, nota };
+})();
+</script>
+<script id="procurar">
+(() => {
+  const $ = id => document.getElementById(id);
+  const P = Procurar;
+  const fmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  const plural = (n, s, p) => (n === 1 ? s : p);
+  const naVista = () => document.body.dataset.vista === "procurar";
+  const CHAVE = "procbatches.procurar.nums";
+  function el(tag, props = {}, ...filhos) {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...filhos.filter(f => f !== null && f !== undefined && f !== false));
+    return e;
+  }
+
+  let lidos = [];          // [{ chave, nome, texto, erro, batchId, encomendas, min, max }]
+  let ultimos = [];        // linhas para "Copiar resultados"
+  let aLer = 0;
+
+  try { const g = localStorage.getItem(CHAVE); if (g !== null) $("nums-proc").value = g; } catch (e) {}
+
+  function estado(texto, tipo = "idle") {
+    $("estado-proc").textContent = texto;
+    $("estado-proc").dataset.tipo = tipo;
+  }
+
+  // -------------------------------------------------------------- Ficheiros
+  async function juntar(lista) {
+    const novos = [...lista].filter(f => !P.SALTAR.test(f.name) && f.size < P.TAMANHO_MAX);
+    if (!novos.length) { if (lista.length) estado("Nenhum destes ficheiros é de batch (imagens, PDFs…).", "aviso"); return; }
+    aLer++;
+    estado(`A ler ${fmt(novos.length)} ficheiro${plural(novos.length, "", "s")}…`, "ativo");
+    const res = await Promise.all(novos.map(async f => {
+      const nome = f.webkitRelativePath || f.caminho || f.name;
+      const chave = `${nome}|${f.size}|${f.lastModified}`;
+      if (lidos.some(l => l.chave === chave)) return null;
+      try {
+        const texto = await f.text();
+        return { chave, nome, texto, erro: false, ...P.lerBatch(f.name, texto) };
+      } catch (e) {
+        return { chave, nome, texto: "", erro: true, batchId: "?", encomendas: [], min: null, max: null };
+      }
+    }));
+    aLer--;
+    for (const r of res) if (r && !lidos.some(l => l.chave === r.chave)) lidos.push(r);
+    lidos.sort((a, b) => String(a.batchId).localeCompare(String(b.batchId), "pt", { numeric: true }));
+    pintarFicheiros();
+    correr();
+  }
+
+  function pintarFicheiros() {
+    const n = lidos.length, enc = lidos.reduce((s, l) => s + l.encomendas.length, 0);
+    $("nome-proc").textContent = n
+      ? `${fmt(n)} ficheiro${plural(n, "", "s")} · ${fmt(enc)} encomenda${plural(enc, "", "s")}`
+      : "Nenhum ficheiro carregado";
+    $("chip-proc").classList.toggle("escolhida", n > 0);
+    $("btn-limpar-proc").hidden = !n;
+    $("ficheiros-proc").hidden = !n;
+    $("titulo-ficheiros-proc").textContent = `Ficheiros carregados (${fmt(n)})`;
+    $("linhas-proc").replaceChildren(...lidos.map(l => {
+      const intervalo = l.min !== null ? (l.min === l.max ? String(l.min) : `${l.min} – ${l.max}`) : "sem order-id";
+      const tirar = el("button", { type: "button", className: "tirar", textContent: "×", title: "Tirar este ficheiro" });
+      tirar.setAttribute("aria-label", `Tirar o batch ${l.batchId}`);
+      tirar.addEventListener("click", () => { lidos = lidos.filter(x => x !== l); pintarFicheiros(); correr(); });
+      return el("div", { className: "linha" },
+        el("b", { textContent: `Batch ${l.batchId}` }),
+        el("span", { className: l.erro ? "erro" : "", textContent:
+          `${l.erro ? "Erro ao ler · " : ""}${fmt(l.encomendas.length)} encomenda${plural(l.encomendas.length, "", "s")} · ${intervalo} · ${l.nome}` }),
+        tirar);
+    }));
+  }
+
+  // -------------------------------------------------------------- Procurar
+  function correr() {
+    try { localStorage.setItem(CHAVE, $("nums-proc").value); } catch (e) {}
+    const lista = P.termos($("nums-proc").value);
+    ultimos = [];
+    $("tabela-proc").replaceChildren();
+    const semResultados = msg => {
+      $("resultados-proc").hidden = true;
+      $("stats-proc").hidden = true;
+      $("vazio-proc").hidden = false;
+      $("vazio-proc").textContent = msg;
+      $("btn-copiar-proc").disabled = true;
+    };
+    if (!lista.length) { semResultados("Escreve pelo menos um número"); if (!aLer) estado("Pronto para iniciar"); return; }
+    if (!lidos.length) {
+      semResultados("Carrega os ficheiros dos batches para começar");
+      if (!aLer) estado(`${fmt(lista.length)} número${plural(lista.length, "", "s")} à espera de ficheiros`);
+      return;
+    }
+    let encontrados = 0;
+    const linhas = lista.map(t => {
+      const hits = P.procurar(t, lidos);
+      const onde = el("td");
+      if (hits.length) {
+        encontrados++;
+        onde.append(el("div", { className: "hits-proc" }, ...hits.map(h => {
+          const det = h.encomenda
+            ? `${h.encomenda.imagens} ${plural(h.encomenda.imagens, "imagem", "imagens")}` +
+              (h.encomenda.copias !== h.encomenda.imagens ? ` · ${h.encomenda.copias} cópias` : "")
+            : null;
+          return el("div", { className: "hit-proc" },
+            el("b", { textContent: `Batch ${h.ficheiro.batchId}` }),
+            el("span", { textContent: h.encomenda ? (h.encomenda.orderId || "encomenda sem order-id") : `linha ${h.linha}` }),
+            det && el("small", { textContent: det }));
+        })));
+        ultimos.push(`${t}\t${hits.map(h => `Batch ${h.ficheiro.batchId} (${h.encomenda ? h.encomenda.orderId : "linha " + h.linha})`).join("; ")}`);
+      } else {
+        onde.append(el("div", { className: "nota-proc", textContent: P.nota(t, lidos) }));
+        ultimos.push(`${t}\tNÃO EXISTE`);
+      }
+      return el("tr", { className: hits.length ? "encontrado" : "falta" },
+        el("td", { className: "num", textContent: t }),
+        el("td", {}, el("span", { className: `pill ${hits.length ? "ok" : "falta"}`, textContent: hits.length ? "Encontrado" : "Não existe" })),
+        onde);
+    });
+    $("tabela-proc").append(...linhas);
+    $("resultados-proc").hidden = false;
+    $("vazio-proc").hidden = true;
+    $("stats-proc").hidden = false;
+    $("stat-proc-nums").textContent = fmt(lista.length);
+    $("stat-proc-ok").textContent = fmt(encontrados);
+    $("stat-proc-falta").textContent = fmt(lista.length - encontrados);
+    $("btn-copiar-proc").disabled = false;
+    if (!aLer) estado(`${fmt(encontrados)} de ${fmt(lista.length)} encontrado${plural(lista.length, "", "s")} em ${fmt(lidos.length)} ficheiro${plural(lidos.length, "", "s")}`,
+      encontrados === lista.length ? "ok" : "aviso");
+  }
+
+  let tmr;
+  $("nums-proc").addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(correr, 150); });
+  $("btn-pasta-proc").addEventListener("click", () => $("input-pasta-proc").click());
+  $("btn-ficheiros-proc").addEventListener("click", () => $("input-ficheiros-proc").click());
+  for (const id of ["input-pasta-proc", "input-ficheiros-proc"]) {
+    $(id).addEventListener("change", e => { const l = [...e.target.files]; e.target.value = ""; juntar(l); });
+  }
+  $("btn-limpar-proc").addEventListener("click", () => { lidos = []; pintarFicheiros(); correr(); });
+
+  $("btn-copiar-proc").addEventListener("click", async () => {
+    const b = $("btn-copiar-proc"), texto = ultimos.join("\n");
+    if (!texto) return;
+    try { await navigator.clipboard.writeText(texto); b.textContent = "Copiado"; }
+    catch (e) { b.textContent = "Não deu para copiar"; }
+    setTimeout(() => { b.textContent = "Copiar resultados"; }, 1600);
+  });
+
+  // Arrastar ficheiros ou pastas para a janela (só neste modo; as subpastas também são lidas)
+  const TEXTO_LARGAR = $("largar").textContent;
+  let arrastos = 0;
+  const fecharLargar = () => { arrastos = 0; $("largar").hidden = true; $("largar").textContent = TEXTO_LARGAR; };
+  function lerEntrada(entrada, out) {
+    return new Promise(ok => {
+      if (entrada.isFile) { entrada.file(f => { f.caminho = entrada.fullPath.replace(/^\//, ""); out.push(f); ok(); }, () => ok()); return; }
+      if (!entrada.isDirectory) { ok(); return; }
+      const leitor = entrada.createReader(), todas = [];
+      (function seguinte() {
+        leitor.readEntries(lote => {
+          if (!lote.length) { Promise.all(todas.map(x => lerEntrada(x, out))).then(ok); return; }
+          todas.push(...lote); seguinte();
+        }, () => ok());
+      })();
+    });
+  }
+  addEventListener("dragenter", e => {
+    if (!naVista()) return;
+    e.preventDefault(); arrastos++;
+    $("largar").textContent = "Larga os ficheiros ou a pasta dos batches";
+    $("largar").hidden = false;
+  });
+  addEventListener("dragleave", () => { if (!naVista()) return; if (--arrastos <= 0) fecharLargar(); });
+  addEventListener("drop", async e => {
+    if (!naVista()) return;
+    e.preventDefault();
+    fecharLargar();
+    const itens = [...e.dataTransfer.items];
+    const entradas = itens.map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    if (entradas.length) {
+      const out = [];
+      await Promise.all(entradas.map(x => lerEntrada(x, out)));
+      juntar(out);
+    } else juntar([...e.dataTransfer.files]);
+  });
+
+  pintarFicheiros();
+  correr();
 })();
 </script>
