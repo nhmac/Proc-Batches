@@ -100,6 +100,25 @@ igual(ficam([copia("CA Lustre"), copia("Crystal_Brilho"), copia("DPII Lustre")],
 igual(ficam([copia("CA Lustre"), copia("DPII Lustre")], e6), [`CA Lustre/${L}`, `DPII Lustre/${L}`], "vários papéis: ficam todas");
 igual(ficam([copia("DPII Lustre"), copia("Crystal_Brilho")], e6), [`DPII Lustre/${L}`], "vários papéis, só um com pasta: sai a outra");
 
+// ---------------------------------------------------------------- "Lustre" na pasta CA Lustre (1.5.3)
+const fl = dir => ({ dir, pasta: dir.split("/").pop() });
+const dl = (dir, et, pastas) => { const r = D.decidirLustre(fl(dir), et, pastas); return r && r.destino; };
+const P = ["CA Lustre", "DPII Lustre", "DPII_Seda", "Crystal_Brilho"];
+igual(e3.soLustre, true, "etiqueta só Lustre: soLustre");
+igual(e1.soLustre, false, "etiqueta DPII Lustre: não é soLustre");
+igual(dl("CA Lustre", e3, P), "DPII Lustre", "Lustre em CA Lustre -> DPII Lustre");
+igual(dl("00/CA Lustre", e3, ["00", "00/CA Lustre", "00/DPII Lustre", "DPII Lustre"]), "00/DPII Lustre", "DPII Lustre da mesma pasta-mãe");
+igual(dl("CA Lustre", e3, ["CA Lustre", "DPII_Lustre"]), "DPII_Lustre", "pasta DPII_Lustre com traço");
+igual(D.decidirLustre(fl("DPII Lustre"), e3, P), null, "Lustre em DPII Lustre: nada");
+igual(D.decidirLustre(fl("CA Lustre"), e2, P), null, "CA Lustre em CA Lustre: nada");
+igual(D.decidirLustre(fl("CA Lustre"), e1, P), null, "DPII Lustre escrito por extenso em CA Lustre: fora desta regra");
+igual(D.decidirLustre(fl("CA Lustre"), D.lerEtiqueta(etiqueta(["Lustre"], ["CA Lustre"])), P), null, "tabela com Lustre e CA Lustre: fica em CA Lustre");
+igual(D.decidirLustre(fl("CA Lustre"), null, P), null, "sem etiqueta: nada");
+igual(D.decidirLustre(fl("Crystal_Brilho"), e3, P), null, "Lustre noutra pasta que não CA Lustre: nada");
+igual(dl("CA Lustre", e3, ["CA Lustre", "DPII_Seda"]), null, "sem pasta DPII Lustre: à mão");
+igual(dl("CA Lustre", e3, ["CA Lustre", "DPII Lustre", "DPII_Lustre"]), null, "duas pastas DPII Lustre: à mão");
+igual(dl("A/CA Lustre", e3, ["A/CA Lustre", "B/DPII Lustre"]), null, "DPII Lustre noutra pasta-mãe: à mão");
+
 // ---------------------------------------------------------------- agrupar
 const f = (dir, nome, hash, tamanho = 10) => ({ ...copia(dir, nome), hash, tamanho });
 const { grupos, nomesIguais } = D.agrupar([
@@ -114,8 +133,10 @@ igual(nomesIguais.map(x => x.nome), ["b.pdf"], "mesmo nome com conteúdo diferen
 // ---------------------------------------------------------------- pastas e nomes
 const lista = [f("CA Lustre", "a.pdf"), f("CA Lustre", "b.pdf"), f("Crystal_Brilho", "a.pdf"), f("", "solto.pdf")];
 igual(D.resumoPastas(lista, new Set(["CA Lustre/a.pdf", "Crystal_Brilho/a.pdf"]), "00"),
-  [{ pasta: "00", antes: 1, sai: 0, depois: 1 }, { pasta: "CA Lustre", antes: 2, sai: 1, depois: 1 }, { pasta: "Crystal_Brilho", antes: 1, sai: 1, depois: 0 }],
+  [{ pasta: "00", antes: 1, sai: 0, entra: 0, depois: 1 }, { pasta: "CA Lustre", antes: 2, sai: 1, entra: 0, depois: 1 }, { pasta: "Crystal_Brilho", antes: 1, sai: 1, entra: 0, depois: 0 }],
   "contagem por pasta");
+igual(D.resumoPastas(lista, new Set(["CA Lustre/b.pdf"]), "00", new Map([["DPII Lustre", 1]])).map(p => `${p.pasta} ${p.antes}-${p.sai}+${p.entra}=${p.depois}`),
+  ["00 1-0+0=1", "CA Lustre 2-1+0=1", "Crystal_Brilho 1-0+0=1", "DPII Lustre 0-0+1=1"], "contagem com um Lustre a entrar na DPII Lustre (pasta vazia)");
 igual(D.nomeAlternativo("x_label.pdf", 2), "x_label (2).pdf", "nome alternativo");
 igual(D.iguais(new Uint8Array([1, 2, 3]), new Uint8Array([1, 2, 3])), true, "bytes iguais");
 igual(D.iguais(new Uint8Array([1, 2, 3]), new Uint8Array([1, 2, 4])), false, "bytes diferentes");
