@@ -4,7 +4,7 @@ Agrupa os PDFs de etiquetas em batches até ao limite de quantidade.
 
 - **App:** https://nhmac.github.io/Proc-Batches/ (Chrome, Edge ou Brave; pode ser instalada como app)
 - **Repositório:** https://github.com/nhmac/Proc-Batches (código-fonte no `main`; o site é gerado e publicado pelo GitHub Actions)
-- **Versão atual:** web 1.5.2 (no Duplicados, "Lustre" sozinho na etiqueta = DPII Lustre; modo Procurar; modo Duplicados; opção "Apagar" desligada; sem o popup das fotos 10x10; encomendas 24 horas num batch à parte)
+- **Versão atual:** web 1.5.3 (no Duplicados, "Lustre" sozinho na etiqueta = DPII Lustre e, se estiver na pasta CA Lustre, passa para a DPII Lustre; modo Procurar; modo Duplicados; opção "Apagar" desligada; sem o popup das fotos 10x10; encomendas 24 horas num batch à parte)
 
 Os PDFs são lidos no browser e não são enviados para lado nenhum.
 

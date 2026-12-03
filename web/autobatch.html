@@ -305,6 +305,7 @@
   .linhas-pastas .nome { font: 13px/20px var(--mono); overflow-wrap: anywhere; }
   .linhas-pastas .num { min-width: 7ch; text-align: right; color: var(--texto-sec); font-size: 13px; }
   .linhas-pastas .num.sai { color: var(--erro); }
+  .linhas-pastas .num.entra { color: var(--sucesso-texto); }
   .linhas-pastas .num.fica { color: var(--texto); font-weight: 600; }
   .linhas-pastas .num.vazia { color: var(--aviso); }
   .linhas-pastas .cabeca span { font-size: 12px; color: var(--texto-sec); font-weight: 600; }
@@ -458,7 +459,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-processar" type="button">Processar PDFs</button>
-      <div class="versao">Versão web 1.5.2</div>
+      <div class="versao">Versão web 1.5.3</div>
     </div>
     </div>
 
@@ -486,7 +487,7 @@
 
       <div class="rodape">
         <button class="btn-principal" id="btn-atualizar" type="button">Atualizar</button>
-        <div class="versao">Versão web 1.5.2 · F5 atualiza</div>
+        <div class="versao">Versão web 1.5.3 · F5 atualiza</div>
       </div>
     </div>
 
@@ -520,7 +521,7 @@
 
       <div class="rodape">
         <button class="btn-principal" id="btn-limpar-dup" type="button" disabled>Limpar duplicados</button>
-        <div class="versao">Versão web 1.5.2</div>
+        <div class="versao">Versão web 1.5.3</div>
       </div>
     </div>
     <div class="vista-side" id="side-procurar" hidden>
@@ -550,7 +551,7 @@
 
       <div class="rodape">
         <button class="btn-principal" id="btn-copiar-proc" type="button" disabled>Copiar resultados</button>
-        <div class="versao">Versão web 1.5.2</div>
+        <div class="versao">Versão web 1.5.3</div>
       </div>
     </div>
   </aside>
@@ -1966,10 +1967,35 @@ const Duplicados = (() => {
       const m = /Tipo de Papel\s*:?(.*)$/i.exec(l);
       if (m) papeis.push(...papeisNoTexto(m[1].split(/\s+-\s+/)[0].replace(/[^\s:]+\s*:.*$/, "")));
     }
+    let soLustre = false;
     for (const p of papeis) {
-      if (!p.familia && p.acabamento === "Lustre") { p.familia = "DPII"; p.texto = "Lustre (= DPII Lustre)"; }
+      if (!p.familia && p.acabamento === "Lustre") { p.familia = "DPII"; p.texto = "Lustre (= DPII Lustre)"; soLustre = true; }
     }
-    return { papeis: unicos(papeis) };
+    return { papeis: unicos(papeis), soLustre };
+  }
+
+  // ------------------------------------------------ "Lustre" na pasta CA Lustre (1.5.3)
+  // Regra do utilizador (03/12/2026): uma etiqueta cujo Tipo de Papel diz só "Lustre" que esteja numa pasta
+  // CA Lustre está errada e passa para a pasta DPII Lustre ao lado (mesma pasta-mãe), com o mesmo nome.
+  // Só quando a tabela não tem também um item CA Lustre (aí o PDF está de propósito em CA Lustre).
+  const eCaLustre = p => !!p && p.familia === "CA" && p.acabamento === "Lustre";
+  const eDpiiLustre = p => !!p && p.familia === "DPII" && p.acabamento === "Lustre";
+  const pastaCaLustre = nome => eCaLustre(papelDaPasta(nome));
+  const maeDe = caminho => caminho.split("/").slice(0, -1).join("/");
+  const ultimo = caminho => caminho.split("/").pop();
+
+  // f: {dir, pasta}; etiqueta: lerEtiqueta(...) ou null; pastas: caminhos de todas as pastas lidas.
+  // -> null (não se aplica) ou { destino: caminho da pasta DPII Lustre ou null, motivo }
+  function decidirLustre(f, etiqueta, pastas) {
+    if (!pastaCaLustre(f.pasta) || !etiqueta?.soLustre) return null;
+    if (etiqueta.papeis.some(eCaLustre)) return null;
+    const mae = maeDe(f.dir);
+    const certas = [...new Set(pastas)].filter(p => p !== f.dir && maeDe(p) === mae && eDpiiLustre(papelDaPasta(ultimo(p))))
+      .sort(ordemDaPasta);
+    if (certas.length === 1) return { destino: certas[0], motivo: "Tipo de Papel: Lustre (= DPII Lustre). Vai para " + ultimo(certas[0]) + "." };
+    return { destino: null, motivo: certas.length
+      ? `Tipo de Papel: Lustre (= DPII Lustre). Há ${certas.length} pastas DPII Lustre ao lado (${certas.map(ultimo).join(", ")}): move à mão.`
+      : "Tipo de Papel: Lustre (= DPII Lustre). Não há pasta DPII Lustre ao lado: move à mão." };
   }
 
   // Ordem dos nomes numa pasta do Windows (maiúsculas e minúsculas iguais)
@@ -2037,16 +2063,21 @@ const Duplicados = (() => {
     return { grupos, nomesIguais };
   }
 
-  // Quantos PDFs há em cada pasta, antes e depois de tirar os caminhos de "sai" (Set)
-  function resumoPastas(ficheiros, sai, nomeRaiz = "") {
+  // Quantos PDFs há em cada pasta, antes e depois de tirar os caminhos de "sai" (Set) e de juntar os que
+  // "entram" (Map pasta -> quantos; os Lustre que passam de CA Lustre para DPII Lustre)
+  function resumoPastas(ficheiros, sai, nomeRaiz = "", entram = new Map()) {
     const porDir = new Map();
+    const linha = dir => {
+      if (!porDir.has(dir)) porDir.set(dir, { pasta: dir || nomeRaiz, antes: 0, sai: 0, entra: 0 });
+      return porDir.get(dir);
+    };
     for (const f of ficheiros) {
-      if (!porDir.has(f.dir)) porDir.set(f.dir, { pasta: f.dir || nomeRaiz, antes: 0, sai: 0 });
-      const p = porDir.get(f.dir);
+      const p = linha(f.dir);
       p.antes++;
       if (sai.has(f.caminho)) p.sai++;
     }
-    return [...porDir.values()].map(p => ({ ...p, depois: p.antes - p.sai }))
+    for (const [dir, n] of entram) linha(dir).entra += n;
+    return [...porDir.values()].map(p => ({ ...p, depois: p.antes - p.sai + p.entra }))
       .sort((a, b) => ordemDaPasta(a.pasta, b.pasta));
   }
 
@@ -2063,7 +2094,7 @@ const Duplicados = (() => {
   }
 
   return { PASTA_DUPLICADOS, NIVEIS, papeisNoTexto, papelDaPasta, compativeis, lerEtiqueta, ordemDaPasta, idDoNome,
-    preferida, decidir, agrupar, resumoPastas, iguais, nomeAlternativo };
+    preferida, decidir, agrupar, resumoPastas, iguais, nomeAlternativo, pastaCaLustre, decidirLustre };
 })();
 </script>
 
@@ -2133,12 +2164,14 @@ const Duplicados = (() => {
       filhos: async () => (await lerEntradas(e)).map(noDeEntrada) };
   }
 
-  // PDFs da pasta e das subpastas (até NIVEIS), sem a _Duplicados
+  // PDFs da pasta e das subpastas (até NIVEIS), sem a _Duplicados. lista.pastas: caminhos de todas as
+  // pastas lidas, também as vazias (para encontrar a DPII Lustre ao lado de uma CA Lustre)
   async function listar(no, partes, lista, nivel = 0) {
+    lista.pastas ??= [];
     for (const f of await no.filhos()) {
       if (f.pasta) {
         if (nivel === 0 && f.nome === D.PASTA_DUPLICADOS) continue;
-        if (nivel < D.NIVEIS) await listar(f, [...partes, f.nome], lista, nivel + 1);
+        if (nivel < D.NIVEIS) { lista.pastas.push([...partes, f.nome].join("/")); await listar(f, [...partes, f.nome], lista, nivel + 1); }
       } else if (/\.pdf$/i.test(f.nome)) {
         lista.push({ nome: f.nome, partes, dir: partes.join("/"), caminho: [...partes, f.nome].join("/"),
           pasta: partes.length ? partes[partes.length - 1] : origem.nome, obter: f.obter, dirHandle: no.handle });
@@ -2284,8 +2317,10 @@ const Duplicados = (() => {
     estado("A ler a pasta…", "ativo");
     try {
       const lista = origem.no ? await listar(origem.no, [], []) : origem.ficheiros.map(f => ({ ...f }));
-      const pastas = new Set(lista.map(f => f.dir)).size;
-      $("n-pdfs-dup").textContent = `${fmt(lista.length)} PDF${plural(lista.length, "", "s")} em ${pastas} pasta${plural(pastas, "", "s")}`;
+      // Seletor antigo: só se conhecem as pastas que têm PDFs
+      const pastas = lista.pastas ?? [...new Set(lista.flatMap(f => f.partes.map((_, i) => f.partes.slice(0, i + 1).join("/"))))];
+      const nPastas = new Set(lista.map(f => f.dir)).size;
+      $("n-pdfs-dup").textContent = `${fmt(lista.length)} PDF${plural(lista.length, "", "s")} em ${nPastas} pasta${plural(nPastas, "", "s")}`;
       $("n-pdfs-dup").hidden = false;
 
       // Só podem ser iguais PDFs com o mesmo tamanho: só esses se leem por inteiro
@@ -2313,13 +2348,26 @@ const Duplicados = (() => {
       }
       // Primeiro os que precisam de atenção (a ordem não muda ao escolher, para nada saltar no ecrã)
       grupos.sort((a, b) => ORDEM_ESTADO[estadoGrupo(a)] - ORDEM_ESTADO[estadoGrupo(b)]);
-      analise = { lista, grupos, nomesIguais };
-      mostrar();
-      const n = grupos.length;
-      barra.concluir(true, n ? `${n} PDF${plural(n, "", "s")} repetido${plural(n, "", "s")}` : "Nenhum PDF repetido");
-      if (!ultimaLimpeza) {
-        estado(n ? `Concluído: ${n} PDF${plural(n, "", "s")} repetido${plural(n, "", "s")}.` : "Concluído: nenhum PDF repetido.", "ok");
+
+      // "Lustre" em CA Lustre (1.5.3): lê as etiquetas das pastas CA Lustre que não estão repetidas (as
+      // repetidas e as de "mesmo nome, conteúdo diferente" ficam com o que já se decidiu acima)
+      const jaVistos = new Set([...grupos, ...nomesIguais].flatMap(g => g.copias.map(c => c.caminho)));
+      const emCa = lista.filter(f => D.pastaCaLustre(f.pasta) && !jaVistos.has(f.caminho));
+      const lustre = [];
+      for (const [k, f] of emCa.entries()) {
+        barra.atualizar(k / emCa.length, `A ler etiquetas de CA Lustre · ${fmt(k + 1)} de ${fmt(emCa.length)} · ${f.nome}`);
+        const texto = await textoDoPdf(await f.obter());
+        const d = D.decidirLustre(f, texto.trim() ? D.lerEtiqueta(texto) : null, pastas);
+        if (d) lustre.push({ f, destino: d.destino, motivo: d.motivo, ignorado: false });
       }
+      lustre.sort((a, b) => D.ordemDaPasta(a.f.caminho, b.f.caminho));
+      analise = { lista, grupos, nomesIguais, lustre };
+      mostrar();
+      const n = grupos.length, nl = lustre.length;
+      const txt = (n ? `${n} PDF${plural(n, "", "s")} repetido${plural(n, "", "s")}` : "nenhum PDF repetido") +
+        (nl ? ` · ${nl} Lustre em CA Lustre` : "");
+      barra.concluir(true, txt[0].toUpperCase() + txt.slice(1));
+      if (!ultimaLimpeza) estado(`Concluído: ${txt}.`, "ok");
     } catch (erro) {
       barra.concluir(false, "Não foi possível ler a pasta");
       estado(`Erro ao ler a pasta: ${erro.message || erro}`, "erro");
@@ -2335,12 +2383,17 @@ const Duplicados = (() => {
   const aSair = () => analise.grupos.filter(g => g.fica && !g.ignorado)
     .flatMap(g => g.copias.filter((_, i) => !g.fica.has(i)).map(c => ({ c, fica: g.copias[[...g.fica][0]] })));
 
+  const aMoverLustre = () => (analise?.lustre ?? []).filter(x => x.destino && !x.ignorado);
+
   function pintarBotao() {
     const b = $("btn-limpar-dup");
-    const n = analise ? aSair().length : 0;
-    b.disabled = ocupado || !n || !origem?.handle;
+    const n = analise ? aSair().length : 0, nl = analise ? aMoverLustre().length : 0;
+    b.disabled = ocupado || !(n + nl) || !origem?.handle;
+    const copias = `${fmt(n)} cópia${plural(n, "", "s")}`;
     b.textContent = ocupado && analise ? b.textContent
-      : n ? `${acao === "mover" ? "Mover" : "Apagar"} ${fmt(n)} cópia${plural(n, "", "s")}` : "Limpar duplicados";
+      : n && nl ? `${acao === "mover" ? "Mover" : "Apagar"} ${copias} · ${fmt(nl)} Lustre`
+      : n ? `${acao === "mover" ? "Mover" : "Apagar"} ${copias}`
+      : nl ? `Mover ${fmt(nl)} Lustre para DPII Lustre` : "Limpar duplicados";
   }
 
   function pintarResumo() {
@@ -2356,14 +2409,17 @@ const Duplicados = (() => {
   }
 
   function linhasPastas() {
-    const sai = new Set(aSair().map(x => x.c.caminho));
+    const sai = new Set([...aSair().map(x => x.c.caminho), ...aMoverLustre().map(x => x.f.caminho)]);
+    const entram = new Map();
+    for (const x of aMoverLustre()) entram.set(x.destino, (entram.get(x.destino) ?? 0) + 1);
     const cabeca = el("div", { className: "cabeca" }, el("span", { textContent: "Pasta" }),
-      el("span", { className: "num", textContent: "Agora" }), el("span", { className: "num", textContent: "Saem" }),
+      el("span", { className: "num", textContent: "Agora" }), el("span", { className: "num", textContent: "Saem / entram" }),
       el("span", { className: "num", textContent: "Ficam" }));
-    return [cabeca, ...D.resumoPastas(analise.lista, sai, origem.nome).map(p => el("div", {},
+    return [cabeca, ...D.resumoPastas(analise.lista, sai, origem.nome, entram).map(p => el("div", {},
       el("span", { className: "nome", textContent: p.pasta }),
       el("span", { className: "num", textContent: fmt(p.antes) }),
-      el("span", { className: `num${p.sai ? " sai" : ""}`, textContent: p.sai ? `−${fmt(p.sai)}` : "—" }),
+      el("span", { className: `num${p.sai ? " sai" : p.entra ? " entra" : ""}`,
+        textContent: [p.sai ? `−${fmt(p.sai)}` : "", p.entra ? `+${fmt(p.entra)}` : ""].filter(Boolean).join(" ") || "—" }),
       el("span", { className: `num ${p.depois ? "fica" : "vazia"}`, textContent: p.depois ? fmt(p.depois) : "0 · vazia" })))];
   }
 
@@ -2409,13 +2465,37 @@ const Duplicados = (() => {
     return card;
   }
 
+  // "Lustre" em CA Lustre: um botão por PDF (clicar troca entre mover e não mexer)
+  function cardLustre() {
+    const l = analise.lustre;
+    const card = el("section", { className: "card dup lustre-dup" },
+      el("div", { className: "dup-topo" },
+        el("span", { className: "nome", textContent: "Lustre na pasta CA Lustre" }),
+        el("span", { className: "estado-grupo", textContent: `${aMoverLustre().length} de ${l.length} a mover` })),
+      el("div", { className: "dup-nota", textContent: "O Tipo de Papel diz só \"Lustre\", que é DPII Lustre. Vão para a pasta DPII Lustre ao lado, com o mesmo nome." }),
+      el("div", { className: "copias" }, ...l.map(x => {
+        const move = !!x.destino && !x.ignorado;
+        const b = el("button", { type: "button", className: "copia", disabled: ocupado || !x.destino,
+          title: !x.destino ? x.motivo : move ? "Clica para não mexer" : "Clica para mover" },
+          el("span", { className: "onde" },
+            el("b", { textContent: x.f.caminho }),
+            el("small", { textContent: x.destino ? `→ ${x.destino}` : x.motivo })),
+          el("em", { textContent: move ? "Move" : x.destino ? "Não mexer" : "À mão" }));
+        b.dataset.acao = move ? "fica" : "nada";
+        b.addEventListener("click", () => { if (ocupado || !x.destino) return; x.ignorado = !x.ignorado; trocar(); });
+        return b;
+      })));
+    function trocar() { card.replaceWith(cardLustre()); pintarResumo(); }
+    return card;
+  }
+
   function mostrar() {
     const lista = $("lista-dup");
     lista.replaceChildren();
     if (ultimaLimpeza) lista.append(cardLimpeza(ultimaLimpeza));
     pintarResumo();
     const { grupos, nomesIguais } = analise;
-    if (grupos.length) {
+    if (grupos.length || analise.lustre.length) {
       lista.append(el("section", { className: "card pastas-dup" },
         el("div", { className: "titulo-card", textContent: "Pastas" }),
         el("div", { className: "linhas-pastas", id: "pastas-dup-linhas" }, ...linhasPastas())));
@@ -2427,17 +2507,21 @@ const Duplicados = (() => {
         el("p", { textContent: "Estes PDFs têm o mesmo nome noutra pasta, mas não são iguais. Não se mexe neles: confirma à mão." }),
         el("div", { className: "ficheiros" }, ...itens)));
     }
+    if (analise.lustre.length) lista.append(cardLustre());
     for (const g of grupos) lista.append(cardGrupo(g));
     $("vazio-dup").textContent = "Nenhum PDF repetido nesta pasta ✓";
-    $("vazio-dup").hidden = grupos.length > 0 || nomesIguais.length > 0;
+    $("vazio-dup").hidden = grupos.length > 0 || nomesIguais.length > 0 || analise.lustre.length > 0;
   }
 
-  function cardLimpeza({ feitos, falhas, acao: a }) {
-    const n = feitos.length;
+  function cardLimpeza({ feitos, feitosLustre = [], falhas, acao: a }) {
+    const n = feitos.length, nl = feitosLustre.length;
     const verbo = a === "mover" ? `movido${plural(n, "", "s")} para ${D.PASTA_DUPLICADOS}` : `apagado${plural(n, "", "s")}`;
+    const titulo = [n || !nl ? `${fmt(n)} PDF${plural(n, "", "s")} ${verbo}` : "",
+      nl ? `${fmt(nl)} Lustre movido${plural(nl, "", "s")} para DPII Lustre` : ""].filter(Boolean).join(" · ");
     return el("section", { className: `card resultado-dup${falhas.length ? " erro" : ""}` },
-      el("div", { className: "titulo-resultado", textContent: `${fmt(n)} PDF${plural(n, "", "s")} ${verbo}` }),
+      el("div", { className: "titulo-resultado", textContent: titulo }),
       a === "mover" && n > 0 && el("p", { textContent: `Estão em ${origem.nome}/${D.PASTA_DUPLICADOS}, com as mesmas subpastas. Depois de conferir, apaga essa pasta.` }),
+      nl > 0 && el("p", { textContent: `Lustre: ${feitosLustre.join(", ")}.` }),
       falhas.length > 0 && el("p", { textContent: `${falhas.length} não ${plural(falhas.length, "foi mexido", "foram mexidos")}:` }),
       falhas.length > 0 && el("div", { className: "ficheiros" }, ...falhas.map(f => el("div", {}, el("span", { textContent: f })))));
   }
@@ -2471,17 +2555,21 @@ const Duplicados = (() => {
 
   $("btn-limpar-dup").addEventListener("click", async () => {
     if (ocupado || !analise || !origem?.handle) return;
-    const acoes = aSair();
-    const n = acoes.length;
-    if (!n) return;
+    const acoes = aSair(), lustres = aMoverLustre();
+    const n = acoes.length, nl = lustres.length;
+    if (!n && !nl) return;
     const porDecidir = analise.grupos.filter(g => estadoGrupo(g) === "rever").length;
-    const partes = [acao === "mover"
+    const partes = [];
+    if (n) partes.push(acao === "mover"
       ? `Vão sair ${fmt(n)} PDF${plural(n, "", "s")}, para a pasta ${D.PASTA_DUPLICADOS} dentro de "${origem.nome}".`
       : `Vão ser apagados de vez ${fmt(n)} PDF${plural(n, "", "s")} (não vão para a Reciclagem).`,
-    "Antes de cada um, a app confirma que é igual, byte a byte, à cópia que fica."];
+      "Antes de cada um, a app confirma que é igual, byte a byte, à cópia que fica.");
+    if (nl) partes.push(`${fmt(nl)} PDF${plural(nl, "", "s")} Lustre passa${plural(nl, "", "m")} de CA Lustre para DPII Lustre, com o mesmo nome. ` +
+      "Se já houver um PDF com esse nome na DPII Lustre, não se mexe.");
     if (porDecidir) partes.push(`${porDecidir} PDF${plural(porDecidir, "", "s")} por decidir ficam como estão.`);
-    if (!(await perguntar(acao === "mover" ? "Mover as cópias a mais?" : "Apagar as cópias a mais?",
-      partes.join("\n\n"), acao === "mover" ? `Mover ${fmt(n)}` : `Apagar ${fmt(n)}`))) return;
+    const total = n + nl;
+    if (!(await perguntar(n ? (acao === "mover" ? "Mover as cópias a mais?" : "Apagar as cópias a mais?") : "Mover para DPII Lustre?",
+      partes.join("\n\n"), acao === "mover" || !n ? `Mover ${fmt(total)}` : `Apagar ${fmt(total)}`))) return;
 
     let autorizado = false;
     try { autorizado = await autorizar(origem.handle); } catch (e) {}
@@ -2490,9 +2578,9 @@ const Duplicados = (() => {
     setOcupado(true);
     barra.iniciar("A preparar…");
     estado(acao === "mover" ? "A mover as cópias…" : "A apagar as cópias…", "ativo");
-    const feitos = [], falhas = [];
+    const feitos = [], feitosLustre = [], falhas = [];
     for (const [i, { c, fica }] of acoes.entries()) {
-      barra.atualizar(i / n, `${fmt(i + 1)} de ${fmt(n)} · ${c.caminho}`);
+      barra.atualizar(i / total, `${fmt(i + 1)} de ${fmt(total)} · ${c.caminho}`);
       try {
         const [a, b] = await Promise.all([bytes(c), bytes(fica)]);
         if (!D.iguais(a, b)) throw new Error(`já não é igual a ${fica.caminho}`);
@@ -2513,13 +2601,38 @@ const Duplicados = (() => {
         falhas.push(`${c.caminho}: ${erro.name === "NotFoundError" ? "já não existe" : erro.message || erro}`);
       }
     }
+    // Lustre em CA Lustre -> DPII Lustre: copiar, conferir byte a byte e só depois tirar da CA Lustre.
+    // Nunca escreve por cima de um PDF que já esteja na DPII Lustre.
+    for (const [i, { f, destino }] of lustres.entries()) {
+      barra.atualizar((n + i) / total, `${fmt(n + i + 1)} de ${fmt(total)} · ${f.caminho} → ${destino}`);
+      try {
+        const a = await bytes(f);
+        let dir = origem.handle;
+        for (const p of destino.split("/")) dir = await dir.getDirectoryHandle(p);
+        let existe = true;
+        try { await dir.getFileHandle(f.nome); } catch (e) { if (e.name === "NotFoundError") existe = false; else throw e; }
+        if (existe) throw new Error(`já há um ${f.nome} em ${destino} (não se mexeu)`);
+        const fh = await dir.getFileHandle(f.nome, { create: true });
+        const w = await fh.createWritable();
+        await w.write(a);
+        await w.close();
+        if (!D.iguais(new Uint8Array(await (await fh.getFile()).arrayBuffer()), a)) {
+          throw new Error(`a cópia em ${destino} não ficou igual (o original não foi tirado da CA Lustre)`);
+        }
+        await f.dirHandle.removeEntry(f.nome);
+        feitosLustre.push(`${f.nome} → ${destino}`);
+      } catch (erro) {
+        falhas.push(`${f.caminho}: ${erro.name === "NotFoundError" ? "já não existe (ou a pasta de destino)" : erro.message || erro}`);
+      }
+    }
     barra.concluir(!falhas.length, falhas.length ? `${falhas.length} PDF${plural(falhas.length, "", "s")} por mexer` : undefined);
     setOcupado(false);
-    ultimaLimpeza = { feitos, falhas, acao };
+    ultimaLimpeza = { feitos, feitosLustre, falhas, acao };
     const verbo = acao === "mover" ? "movido" : "apagado";
     // Lê a pasta de novo: o que se vê a seguir é o estado real da pasta
     await analisar();
     estado(`${fmt(feitos.length)} PDF${plural(feitos.length, "", "s")} ${verbo}${plural(feitos.length, "", "s")}` +
+      (feitosLustre.length ? ` · ${fmt(feitosLustre.length)} Lustre para DPII Lustre` : "") +
       (falhas.length ? `, ${falhas.length} com erro.` : "."), falhas.length ? "erro" : "ok");
   });
 
