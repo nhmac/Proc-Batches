@@ -56,7 +56,9 @@ igual(papeis(e1), ["DPII Lustre"], "item DPII Lustre (a lista do fundo diz CA Lu
 const e2 = D.lerEtiqueta(etiqueta(["CA Lustre"]));
 igual(papeis(e2), ["CA Lustre"], "item CA Lustre");
 const e3 = D.lerEtiqueta(etiqueta(["Lustre"]));
-igual(papeis(e3), ["- Lustre"], "item Schools: só Lustre");
+igual(papeis(e3), ["DPII Lustre"], "item Schools: só Lustre = DPII Lustre (regra de 03/12)");
+igual(papeis(D.lerEtiqueta(etiqueta(["Lustre"], ["DPII Lustre"]))), ["DPII Lustre"], "Lustre e DPII Lustre na mesma tabela: um papel só");
+igual(papeis(D.lerEtiqueta(etiqueta(["Lustre"], ["CA Lustre"]))), ["DPII Lustre", "CA Lustre"], "Lustre e CA Lustre na mesma tabela: dois papéis");
 const e4 = D.lerEtiqueta(etiqueta(["DPII Glossy", "Sem Plastificação"]));
 igual(papeis(e4), ["DPII Brilho"], "item DPII Glossy");
 const e5 = D.lerEtiqueta(etiqueta(["DPII Silk"]));
@@ -84,8 +86,9 @@ igual(ficam([copia("CA Lustre"), copia("DPII Lustre")], e1), [`DPII Lustre/${L}`
 igual(ficam([copia("CA Lustre"), copia("Crystal_Brilho")], e2), [`CA Lustre/${L}`], "CA Lustre fica (Crystal_Brilho é outro acabamento)");
 igual(ficam([copia("CA Lustre"), copia("Crystal_Brilho"), copia("DPII Glossy")], e4), [`DPII Glossy/${L}`], "três cópias: fica DPII Glossy");
 igual(ficam([copia("Crystal_Brilho"), copia("DPII Glossy")], e4), [`DPII Glossy/${L}`], "DPII Glossy fica, não Crystal_Brilho");
-igual(ficam([copia("CA Lustre"), copia("DPII Lustre")], e3), null, "Lustre sem família em CA e DPII: por decidir");
-igual(ficam([copia("DPII Lustre"), copia("DPII_Seda")], e3), [`DPII Lustre/${L}`], "Lustre sem família: só uma pasta Lustre");
+igual(ficam([copia("CA Lustre"), copia("DPII Lustre")], e3), [`DPII Lustre/${L}`], "Lustre sozinho em CA e DPII: fica DPII Lustre");
+igual(ficam([copia("CA Lustre"), copia("Crystal_Brilho")], e3), null, "Lustre sozinho sem pasta DPII Lustre: por decidir (CA Lustre não serve)");
+igual(ficam([copia("DPII Lustre"), copia("DPII_Seda")], e3), [`DPII Lustre/${L}`], "Lustre sozinho: fica DPII Lustre, sai DPII_Seda");
 igual(ficam([copia("CA Lustre"), copia("DPII Glossy")], e5), null, "nenhuma pasta do papel: por decidir");
 igual(ficam([copia("CA Lustre"), copia("DPII Lustre")], null), null, "sem etiqueta: por decidir");
 igual(ficam([copia("DPII Lustre", "6500001_1500001_label (1).pdf"), copia("DPII Lustre")], null),
