@@ -33,6 +33,11 @@ igual(b1.batchId, "1201", "batch-id lido do XML");
 igual(b3.batchId, "1207", "sem batch-id: último número do nome");
 igual([b1.min, b1.max], [3480140, 3480153], "intervalo do batch");
 igual(b1.encomendas.map(e => [e.orderId, e.imagens, e.copias]), [["3480140_2060001", 2, 2], ["3480153_2060002", 2, 5]], "imagens e cópias");
+// <?xml> = linha 1, <batch> = 2, <batch-id> = 3; cada encomenda: <order>, <order-id>, uma linha por imagem, </order>
+igual(b1.encomendas.map(e => [e.linhaInicio, e.linhaFim]), [[4, 8], [9, 13]], "linhas das encomendas");
+igual(b2.encomendas.map(e => [e.linhaInicio, e.linhaFim]), [[5, 8], [9, 12]], "linhas com uma linha antes das encomendas");
+const numaLinha = P.lerBatch("x.xml", "<batch><order><order-id>1_2</order-id><image/></order>\r\n<order><order-id>3_4</order-id></order></batch>");
+igual(numaLinha.encomendas.map(e => [e.linhaInicio, e.linhaFim]), [[1, 1], [2, 2]], "encomendas numa só linha (com CRLF)");
 
 igual(P.termos("3480250 3480178\n3480153, 3480140;3480250  "), ["3480250", "3480178", "3480153", "3480140"], "termos sem repetidos");
 igual(P.termos("   "), [], "sem termos");
